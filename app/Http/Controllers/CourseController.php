@@ -21,6 +21,27 @@ class CourseController extends Controller
     }
 
     /**
+     * Search courses asynchronously via Fetch.
+     */
+    public function search(Request $request)
+    {
+        $search = trim((string) $request->query('search', ''));
+        $user = $request->user();
+
+        $query = $user->role === 'admin'
+            ? Course::query()
+            : $user->courses();
+
+        if ($search !== '') {
+            $query->where('title', 'like', '%' . $search . '%');
+        }
+
+        $courses = $query->latest()->get();
+
+        return response()->json($courses);
+    }
+
+    /**
      * Show the form for creating a new resource.
      */
     public function create()
