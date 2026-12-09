@@ -1,59 +1,102 @@
 <?php
 
-namespace App\Http\Controllers\Api;
+namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
-use App\Http\Requests\Student\StoreStudentRequest;
-use App\Http\Requests\Student\UpdateStudentRequest;
-use App\Http\Resources\StudentResource;
 use App\Models\Student;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class StudentController extends Controller
 {
-    /**
-     * Display a listing of students.
-     */
     public function index()
     {
-        $students = Student::all();
-        return StudentResource::collection($students);
+        return view('students.index');
     }
 
-    /**
-     * Store a newly created student.
-     */
-    public function store(StoreStudentRequest $request)
+    public function data(Request $request)
     {
-        $student = Student::create($request->validated());
-        return (new StudentResource($student))
-            ->response()
-            ->setStatusCode(201);
+        $search = trim((string) $request->query('search', ''));
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = 10;
+
+        $query = Student::query();
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', '%' . $search . '%')
+                  ->orWhere('email', 'like', '%' . $search . '%')
+                  ->orWhere('phone', 'like', '%' . $search . '%');
+            });
+        }
+
+        $total = $query->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $currentPage = min($page, $lastPage);
+
+        $students = $query
+            ->orderBy('id')
+            ->skip(($currentPage - 1) * $perPage)
+            ->take($perPage)
+            ->get();
+
+        return response()->json([
+            'students' => $students,
+            'current_page' => $currentPage,
+            'last_page' => $lastPage,
+        ]);
     }
 
-    /**
-     * Display the specified student.
-     */
+    public function create()
+    {
+        return view('students.create');
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255',
+            'phone' => 'nullable|string|max:50',
+            'address' => 'nullable|string|max:255',
+            'date_of_birth' => 'nullable|date',
+        ]);
+
+        Student::create($validated);
+
+        return redirect()->route('students.index')
+            ->with('success', 'Student created successfully!');
+    }
+
     public function show(Student $student)
     {
-        return new StudentResource($student);
+        return view('students.show', compact('student'));
     }
 
-    /**
-     * Update the specified student.
-     */
-    public function update(UpdateStudentRequest $request, Student $student)
+    public function edit(Student $student)
     {
-        $student->update($request->validated());
-        return new StudentResource($student->fresh());
+        return view('students.edit', compact('student'));
     }
 
-    /**
-     * Remove the specified student.
-     */
-    public function destroy(Student $student): JsonResponse
+    public function update(Request $request, Student $student)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255',
+            'phone' => 'nullable|string|max:50',
+            'address' => 'nullable|string|max:255',
+            'date_of_birth' => 'nullable|date',
+        ]);
+
+        $student->update($validated);
+
+        return redirect()->route('students.show', $student)
+            ->with('success', 'Student updated successfully!');
+    }
+
+    public function destroy(Student $student)
     {
         $student->delete();
-        return response()->json(null, 204);
+
+        return redirect()->route('students.index')
+            ->with('success', 'Student deleted successfully!');
     }
 }

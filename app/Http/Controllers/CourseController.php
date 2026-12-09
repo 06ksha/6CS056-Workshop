@@ -4,112 +4,96 @@ namespace App\Http\Controllers;
 
 use App\Models\Course;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 class CourseController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
     public function index(Request $request)
     {
-        $courses = $request->user()->role === 'admin'
-            ? Course::latest()->get()
-            : $request->user()->courses()->latest()->get();
+        $search = trim((string) $request->query('search', ''));
 
-        return view('courses.index', compact('courses'));
+        $courses = Course::query()
+            ->where('user_id', $request->user()->id)
+            ->when($search !== '', fn ($q) => $q->where('name', 'like', '%' . $search . '%'))
+            ->orderBy('id')
+            ->get();
+
+        return view('courses.index', compact('courses', 'search'));
     }
 
-    /**
-     * Search courses asynchronously via Fetch.
-     */
     public function search(Request $request)
     {
         $search = trim((string) $request->query('search', ''));
-        $user = $request->user();
 
-        $query = $user->role === 'admin'
-            ? Course::query()
-            : $user->courses();
+        $courses = Course::query()
+            ->where('user_id', $request->user()->id)
+            ->when($search !== '', fn ($q) => $q->where('name', 'like', '%' . $search . '%'))
+            ->orderBy('id')
+            ->get();
 
-        if ($search !== '') {
-            $query->where('title', 'like', '%' . $search . '%');
-        }
-
-        $courses = $query->latest()->get();
-
-        return response()->json($courses);
+        return response()->json(['courses' => $courses]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
         return view('courses.create');
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'name' => 'required|string|max:255',
+            'duration' => 'required|integer|min:1',
+            'fee' => 'required|numeric|min:0',
+            'difficulty' => 'required|string|max:100',
+            'is_active' => 'nullable|boolean',
         ]);
 
-        $request->user()->courses()->create($validated);
+        $validated['user_id'] = $request->user()->id;
+        $validated['is_active'] = $request->boolean('is_active');
 
-        return redirect()->route('courses.index');
+        Course::create($validated);
+
+        return redirect()->route('courses.index')
+            ->with('success', 'Course created successfully!');
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(Course $course)
+    public function show(Request $request, Course $course)
     {
-        Gate::authorize('manage-course', $course);
-
+        abort_unless($course->user_id === $request->user()->id, 403);
         return view('courses.show', compact('course'));
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Course $course)
+    public function edit(Request $request, Course $course)
     {
-        Gate::authorize('manage-course', $course);
-
+        abort_unless($course->user_id === $request->user()->id, 403);
         return view('courses.edit', compact('course'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(Request $request, Course $course)
     {
-        Gate::authorize('manage-course', $course);
+        abort_unless($course->user_id === $request->user()->id, 403);
 
         $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'name' => 'required|string|max:255',
+            'duration' => 'required|integer|min:1',
+            'fee' => 'required|numeric|min:0',
+            'difficulty' => 'required|string|max:100',
+            'is_active' => 'nullable|boolean',
         ]);
 
+        $validated['is_active'] = $request->boolean('is_active');
         $course->update($validated);
 
-        return redirect()->route('courses.index');
+        return redirect()->route('courses.index')
+            ->with('success', 'Course updated successfully!');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(Course $course)
+    public function destroy(Request $request, Course $course)
     {
-        Gate::authorize('manage-course', $course);
-
+        abort_unless($course->user_id === $request->user()->id, 403);
         $course->delete();
 
-        return redirect()->route('courses.index');
+        return redirect()->route('courses.index')
+            ->with('success', 'Course deleted successfully!');
     }
 }

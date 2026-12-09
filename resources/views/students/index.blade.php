@@ -1,149 +1,110 @@
-<h1>Students</h1>
-<a href="{{ route('students.create') }}" class="btn">Add Student</a>
+@extends('layouts.app')
 
-<div class="form-group">
-    <label for="student-search">Search Students</label>
-    <input
-        type="search"
-        id="student-search"
-        placeholder="Search students..."
-    >
-</div>
+@section('title', 'Students')
 
-<table>
-    <thead>
-        <tr>
-            <th>ID</th>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Phone</th>
-            <th>Actions</th>
-        </tr>
-    </thead>
-    <tbody id="student-table-body">
-        {{-- Students will be loaded using Fetch API --}}
-    </tbody>
-</table>
+@section('content')
+    <h1 class="page-title">Students</h1>
 
-<div id="student-pagination">
-    <button type="button" id="student-previous" disabled>Previous</button>
-    <span id="student-page">Page 1</span>
-    <button type="button" id="student-next">Next</button>
-</div>
+    <a href="{{ route('students.create') }}" class="btn btn-primary">Create Student</a>
 
-<script>
-let currentStudentPage = 1;
-let lastStudentPage = 1;
-let studentController = null;
-let studentSearchTimeout = null;
+    <div class="search-box">
+        <label for="student-search">Search Students</label>
+        <input
+            type="search"
+            id="student-search"
+            class="form-control"
+            placeholder="Search by name, email, or phone..."
+        >
+    </div>
 
-const studentSearchInput = document.querySelector("#student-search");
-const studentTableBody = document.querySelector("#student-table-body");
-const previousButton = document.querySelector("#student-previous");
-const nextButton = document.querySelector("#student-next");
-const pageLabel = document.querySelector("#student-page");
+    <div class="table-card">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="students-tbody">
+                <tr><td colspan="5">Loading students...</td></tr>
+            </tbody>
+        </table>
+    </div>
 
-function renderStudents(data) {
-    let studentTableRows = '';
+    <div class="pagination">
+        <button type="button" id="prev-page" class="btn btn-secondary btn-sm">Previous</button>
+        <span id="page-info">Page 1</span>
+        <button type="button" id="next-page" class="btn btn-secondary btn-sm">Next</button>
+    </div>
 
-    if (!data.students || data.students.length === 0) {
-        studentTableRows = `
-            <tr>
-                <td colspan="5">No students found.</td>
-            </tr>
-        `;
-        studentTableBody.innerHTML = studentTableRows;
-        return;
-    }
+    <script>
+        const searchInput = document.getElementById('student-search');
+        const tbody = document.getElementById('students-tbody');
+        const prevBtn = document.getElementById('prev-page');
+        const nextBtn = document.getElementById('next-page');
+        const pageInfo = document.getElementById('page-info');
 
-    data.students.forEach(student => {
-        studentTableRows += `
-            <tr>
-                <td>${student.id}</td>
-                <td>${student.name}</td>
-                <td>${student.email}</td>
-                <td>${student.phone}</td>
-                <td>
-                    <a href="/students/${student.id}">View</a>
-                    <a href="/students/${student.id}/edit">Edit</a>
-                </td>
-            </tr>
-        `;
-    });
+        let currentPage = 1;
+        let lastPage = 1;
 
-    studentTableBody.innerHTML = studentTableRows;
-}
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text ?? '';
+            return div.innerHTML;
+        }
 
-function updateStudentPagination(currentPage, lastPage) {
-    previousButton.disabled = currentPage <= 1;
-    nextButton.disabled = currentPage >= lastPage;
-    pageLabel.textContent = `Page ${currentPage}`;
-}
+        async function loadStudents(page = 1) {
+            const search = encodeURIComponent(searchInput.value.trim());
+            const res = await fetch(`{{ route('students.data') }}?page=${page}&search=${search}`);
+            if (!res.ok) return;
 
-async function loadStudents(page = 1) {
-    if (studentController) {
-        studentController.abort();
-    }
-    studentController = new AbortController();
+            const data = await res.json();
+            currentPage = data.current_page || 1;
+            lastPage = data.last_page || 1;
+            const students = data.students || [];
 
-    const search = studentSearchInput ? studentSearchInput.value.trim() : '';
-    const params = new URLSearchParams({
-        page: String(page),
-        search: search,
-    });
+            pageInfo.textContent = `Page ${currentPage}`;
+            prevBtn.disabled = currentPage <= 1;
+            nextBtn.disabled = currentPage >= lastPage;
 
-    try {
-        const response = await fetch(`/students/data?${params.toString()}`, {
-            signal: studentController.signal,
-            headers: {
-                'Accept': 'application/json',
-            },
+            if (!students.length) {
+                tbody.innerHTML = '<tr><td colspan="5">No students found.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = students.map(student => `
+                <tr>
+                    <td>${escapeHtml(student.id)}</td>
+                    <td>${escapeHtml(student.name)}</td>
+                    <td>${escapeHtml(student.email)}</td>
+                    <td>${escapeHtml(student.phone ?? '')}</td>
+                    <td>
+                        <div class="action-links">
+                            <a href="/students/${student.id}">View</a>
+                            <a href="/students/${student.id}/edit">Edit</a>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        let timer;
+        searchInput.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => loadStudents(1), 200);
         });
 
-        if (!response.ok) {
-            throw new Error(`HTTP error! Status: ${response.status}`);
-        }
+        prevBtn.addEventListener('click', () => {
+            if (currentPage > 1) loadStudents(currentPage - 1);
+        });
 
-        const data = await response.json();
+        nextBtn.addEventListener('click', () => {
+            if (currentPage < lastPage) loadStudents(currentPage + 1);
+        });
 
-        currentStudentPage = data.current_page ?? 1;
-        lastStudentPage = data.last_page ?? 1;
-
-        renderStudents(data);
-        updateStudentPagination(currentStudentPage, lastStudentPage);
-    } catch (error) {
-        if (error.name === "AbortError") {
-            return;
-        }
-        console.error("Failed to load students:", error);
-        studentTableBody.innerHTML = `
-            <tr>
-                <td colspan="5">Error loading students. Please try again.</td>
-            </tr>
-        `;
-    }
-}
-
-document.addEventListener("DOMContentLoaded", function () {
-    loadStudents(1);
-});
-
-nextButton.addEventListener("click", function () {
-    if (currentStudentPage < lastStudentPage) {
-        loadStudents(currentStudentPage + 1);
-    }
-});
-
-previousButton.addEventListener("click", function () {
-    if (currentStudentPage > 1) {
-        loadStudents(currentStudentPage - 1);
-    }
-});
-
-studentSearchInput.addEventListener("input", function () {
-    clearTimeout(studentSearchTimeout);
-    studentSearchTimeout = setTimeout(() => {
         loadStudents(1);
-    }, 300);
-});
-</script>
+    </script>
+@endsection

@@ -1,36 +1,45 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edit Course</title>
-</head>
-<body>
-    @includeIf('components.navbar')
+{{-- resources/views/courses/edit.blade.php --}}
+@extends('layouts.app')
 
-    <h1>Edit Course</h1>
+@section('title', 'Edit Course')
 
-    <form method="POST" action="{{ route('courses.update', $course) }}">
-        @csrf
-        @method('PUT')
+@section('content')
+    <h1 class="page-title">Edit Course</h1>
 
-        <div>
-            <label for="title">Title</label>
-            <input id="title" type="text" name="title" value="{{ old('title', $course->title) }}" required>
-            @error('title')
-                <div>{{ $message }}</div>
-            @enderror
-        </div>
+    <div class="card">
+        <form action="{{ route('courses.update', $course) }}" method="POST">
+            @csrf
+            @method('PUT')
 
-        <div>
-            <label for="description">Description</label>
-            <textarea id="description" name="description">{{ old('description', $course->description) }}</textarea>
-            @error('description')
-                <div>{{ $message }}</div>
-            @enderror
-        </div>
+            <div class="form-group">
+                <label for="name">Name</label>
+                <input type="text" id="name" name="name" class="form-control" value="{{ old('name', $course->name) }}" required>
+            </div>
 
-        <button type="submit">Update Course</button>
-    </form>
-</body>
-</html>
+            <div class="form-group">
+                <label for="duration">Duration</label>
+                <input type="number" id="duration" name="duration" class="form-control" value="{{ old('duration', $course->duration) }}" required>
+            </div>
+
+            <div class="form-group">
+                <label for="fee">Fee</label>
+                <input type="number" step="0.01" id="fee" name="fee" class="form-control" value="{{ old('fee', $course->fee) }}" required>
+            </div>
+
+            <div class="form-group">
+                <label for="difficulty">Difficulty</label>
+                <input type="text" id="difficulty" name="difficulty" class="form-control" value="{{ old('difficulty', $course->difficulty) }}" required>
+            </div>
+
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" name="is_active" value="1" {{ old('is_active', $course->is_active) ? 'checked' : '' }}>
+                    Active
+                </label>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Update Course</button>
+            <a href="{{ route('courses.index') }}" class="btn btn-secondary">Back to Courses</a>
+        </form>
+    </div>
+@endsection
